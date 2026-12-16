@@ -37,7 +37,15 @@
       <button id="tPause" class="icon sm" aria-label="Pause"></button>
       <div class="tdate"><span id="tDate"></span><small id="tSpeed"></small></div>
       <input id="tSlider" type="range" min="0" max="6" step="1" value="4" aria-label="Vitesse du temps">
-      <button id="tNow" class="chip">Aujourd'hui</button>
+      <button id="tNow" class="chip"><span class="long">Aujourd'hui</span><span class="short">Auj.</span></button>
+      <button id="tReal" class="chip"><span class="long">Échelle réelle</span><span class="short">Réel</span></button>
+    </div>
+    <div id="skybar" hidden>
+      <button id="sGyro" class="icon sm" aria-label="Boussole" title="Viser avec le téléphone"></button>
+      <button id="sLoc" class="icon sm" aria-label="Ma position" title="Utiliser ma position"></button>
+      <div class="tdate"><span id="sTime"></span><small id="sPlace"></small></div>
+      <input id="sSlider" type="range" min="-24" max="24" step="0.5" value="0" aria-label="Heure du ciel">
+      <button id="sNow" class="chip">Maintenant</button>
     </div>
     <nav id="dock" aria-label="Échelles"></nav>
   </div>

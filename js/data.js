@@ -2,6 +2,7 @@
 // Chaque objet : nom, sous-titre, faits (tableau [libellé, valeur]), description, anecdote.
 
 export const LEVELS = [
+  { id: 'sky', label: 'Ciel de ce soir', short: 'Ce soir', scale: 'Le vrai ciel au-dessus de toi, en direct' },
   { id: 'solar', label: 'Système solaire', short: 'Soleil', scale: 'Distances et tailles compressées pour tout voir' },
   { id: 'stars', label: 'Étoiles voisines', short: 'Voisines', scale: 'Un cercle tous les 5 années-lumière, centré sur le Soleil' },
   { id: 'galaxy', label: 'Voie lactée', short: 'Galaxie', scale: 'Diamètre ≈ 100 000 années-lumière' },

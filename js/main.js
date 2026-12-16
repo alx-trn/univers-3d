@@ -5,6 +5,9 @@ import {
 } from './data.js';
 import { planetTexture, sunTexture, cmbTexture, ringTexture, glowTexture, makeNoise } from './textures.js';
 import { MOONS, COMET, PROBES, HELIOSPHERE } from './extra.js';
+import { NEAR_EXO, GALAXY_EXTRA } from './extra2.js';
+import { eqToGal } from './astro.js';
+import { createSky } from './sky.js';
 import { initUI } from './ui.js';
 
 const isSmall = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -12,14 +15,14 @@ const DETAIL = isSmall ? 0.65 : 1;
 
 // ---------- Moteur ----------
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.01, 6000);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.00005, 6000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -128,6 +131,10 @@ let simDays = (Date.now() - J2000) / 86400000;
 let daysPerSecond = 30;
 
 const auToUnits = au => 12 * Math.pow(au, 0.55);
+// Échelle réelle : REAL passe de 0 (compressé) à 1 (distances et tailles réelles, 1 UA = 10 unités)
+let REAL = 0, realTarget = 0;
+const AU_KM = 149597870;
+const distU = au => (1 - REAL) * auToUnits(au) + REAL * 10 * au;
 const kmToRadius = km => 0.3 + 0.26 * Math.sqrt(km / 1000);
 
 function buildSolar() {
@@ -148,6 +155,9 @@ function buildSolar() {
 
   const planets = [];
   const moonPivots = [];
+  const moonBodies = [];
+  const moonMeshes = [];
+  const MOON_KM = { io: 421700, europa: 671000, ganymede: 1070400, callisto: 1882700, titan: 1221870, enceladus: 238000, triton: 354759, charon: 19591, phobos: 9376 };
   PLANETS.forEach((p, i) => {
     const r = kmToRadius(p.radiusKm);
     const dist = auToUnits(p.au);
@@ -186,9 +196,9 @@ function buildSolar() {
 
     const body = addBody(lvl, p, holder, { focus: Math.max(r * 6, 3.2), labelClass: p.dwarf ? 'dim' : '', pick: mesh });
     body.thumb = mesh.material.map.image;
-    planets.push({ p, holder, mesh, dist, orbit, body, spin: Math.sign(p.day) * 0.4 * Math.pow(10 / Math.abs(p.day), 0.3) });
+    planets.push({ p, holder, mesh, dist, orbit, body, r, focus0: body.focus, spin: Math.sign(p.day) * 0.4 * Math.pow(10 / Math.abs(p.day), 0.3) });
 
-    const addMoon = (data, radius, orbitR, period, tex, hideFar) => {
+    const addMoon = (data, radius, orbitR, period, tex, hideFar, orbitKm) => {
       const mm = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
       const pivot = new THREE.Group();
       pivot.rotation.y = Math.random() * Math.PI * 2;
@@ -198,18 +208,21 @@ function buildSolar() {
       const ring = circle(orbitR, 0x6f86b8, 0.18, 96);
       holder.add(ring);
       lvl.orbits.push(ring);
+      moonMeshes.push({ mm, ring, holder, orbitR, orbitKm });
       const mb = addBody(lvl, data, mm, { focus: Math.max(radius * 9, 1.4), labelClass: 'dim small moon', pick: mm });
+      mb.focus0 = mb.focus;
+      moonBodies.push(mb);
       mb.hideFar = hideFar;
       mb.thumb = tex.image;
       moonPivots.push({ pivot, period });
     };
     if (p.id === 'earth') {
       addMoon(MOON, kmToRadius(1737) * 0.55, 2.0, 27.32,
-        planetTexture({ type: 'rocky', palette: [[80, 80, 82], [150, 150, 150], [200, 200, 198]] }, 77), 40);
+        planetTexture({ type: 'rocky', palette: [[80, 80, 82], [150, 150, 150], [200, 200, 198]] }, 77), 40, 384400);
     }
     MOONS.filter(m => m.parent === p.id).forEach((m, k) => {
       const mr = Math.max(0.12, kmToRadius(m.radiusKm) * 0.42);
-      addMoon(m, mr, r * m.orbit + (p.rings ? r * 1.4 : 0) + mr, m.period, planetTexture({ type: m.type || 'rocky', palette: m.palette }, 100 + k), Math.max(18, r * 14));
+      addMoon(m, mr, r * m.orbit + (p.rings ? r * 1.4 : 0) + mr, m.period, planetTexture({ type: m.type || 'rocky', palette: m.palette }, 100 + k), Math.max(18, r * 14), MOON_KM[m.id]);
     });
   });
 
@@ -233,6 +246,7 @@ function buildSolar() {
   const kuiper = makeBelt(30, 50, Math.round(5000 * DETAIL), [0.6, 0.7, 0.85], 2.5);
   const a1 = new THREE.Object3D(); a1.position.set(auToUnits(2.75), 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 2.2);
   const a2 = new THREE.Object3D(); a2.position.set(auToUnits(42), 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.9);
+  a1.userData.base = a1.position.clone(); a2.userData.base = a2.position.clone();
   g.add(a1, a2);
   addBody(lvl, BELTS.asteroid, a1, { focus: 30, labelClass: 'dim small' });
   addBody(lvl, BELTS.kuiper, a2, { focus: 90, labelClass: 'dim small' });
@@ -248,7 +262,7 @@ function buildSolar() {
     const X = Math.cos(O) * cu - Math.sin(O) * su * Math.cos(i);
     const Y = Math.sin(O) * cu + Math.cos(O) * su * Math.cos(i);
     const Z = su * Math.sin(i);
-    return { v: new THREE.Vector3(X, Z, -Y).multiplyScalar(auToUnits(r)), r };
+    return { v: new THREE.Vector3(X, Z, -Y).multiplyScalar(distU(r)), r };
   };
   const cOrbit = [];
   for (let k = 0; k <= 400; k++) cOrbit.push(cometPos((k / 400) * Math.PI * 2).v);
@@ -278,6 +292,7 @@ function buildSolar() {
   addBody(lvl, COMET, comet, { focus: 8, labelClass: 'small comet', pick: cHit });
 
   // Sondes et héliosphère
+  const probeObjs = [];
   PROBES.forEach(pr => {
     const pos = sph(pr.lon, pr.lat, auToUnits(pr.au));
     const o = new THREE.Group();
@@ -290,7 +305,7 @@ function buildSolar() {
     path.computeLineDistances();
     g.add(path);
     lvl.orbits.push(path);
-    o.userData.spin = m;
+    probeObjs.push({ pr, o, path });
     const hit = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
     o.add(hit);
     addBody(lvl, pr, o, { focus: 14, labelClass: 'small probe', pick: hit });
@@ -323,7 +338,54 @@ function buildSolar() {
     tailGeo.attributes.position.needsUpdate = true;
   };
 
+  const sunBody = lvl.bodies[0];
+  let lastReal = 0;
+  const applyReal = () => {
+    lastReal = REAL;
+    const lerp = (a, b) => a + (b - a) * REAL;
+    sunMesh.scale.setScalar(lerp(1, (696340 / AU_KM * 10) / 3));
+    sunGlow.scale.setScalar(lerp(20, 1.2));
+    sunBody.focus = lerp(14, 0.06);
+    planets.forEach(pl => {
+      const real = pl.p.radiusKm / AU_KM * 10;
+      const k = lerp(1, real / pl.r);
+      pl.holder.scale.setScalar(k);
+      pl.orbit.scale.setScalar(distU(pl.p.au) / pl.dist);
+      pl.body.focus = Math.max(pl.focus0 * k, 0.0012);
+    });
+    moonBodies.forEach(mb => { mb.focus = Math.max(mb.focus0 * lerp(1, 0.02), 0.0008); });
+    moonMeshes.forEach(m => {
+      const x = lerp(m.orbitR, (m.orbitKm / AU_KM * 10) / m.holder.scale.x);
+      m.mm.position.x = x;
+      m.ring.scale.setScalar(x / m.orbitR);
+    });
+    astBelt.scale.setScalar(distU(2.75) / auToUnits(2.75));
+    kuiper.scale.setScalar(distU(42) / auToUnits(42));
+    a1.position.copy(a1.userData.base).multiplyScalar(distU(2.75) / auToUnits(2.75));
+    a2.position.copy(a2.userData.base).multiplyScalar(distU(42) / auToUnits(42));
+    const cp = cLine.geometry.attributes.position.array;
+    for (let k = 0; k <= 400; k++) { const v = cometPos((k / 400) * Math.PI * 2).v; cp[k * 3] = v.x; cp[k * 3 + 1] = v.y; cp[k * 3 + 2] = v.z; }
+    cLine.geometry.attributes.position.needsUpdate = true;
+    cLine.geometry.computeBoundingSphere();
+    probeObjs.forEach(({ pr, o, path }) => {
+      const pos = sph(pr.lon, pr.lat, distU(pr.au));
+      o.position.copy(pos);
+      const pa = path.geometry.attributes.position.array;
+      pa[3] = pos.x; pa[4] = pos.y; pa[5] = pos.z;
+      path.geometry.attributes.position.needsUpdate = true;
+      path.geometry.computeBoundingSphere();
+      path.computeLineDistances();
+    });
+    const hs = distU(120) / hR;
+    helio.scale.setScalar(hs); hRing.scale.setScalar(hs);
+    hLab.position.set(-hR * 0.7071 * hs, 0, hR * 0.7071 * hs);
+  };
+
   lvl.update = (dt) => {
+    if (REAL !== realTarget) {
+      REAL += Math.sign(realTarget - REAL) * Math.min(Math.abs(realTarget - REAL), dt * 0.7);
+    }
+    if (REAL !== lastReal) applyReal();
     simDays += daysPerSecond * dt;
     updateComet();
     moonPivots.forEach(m => {
@@ -332,7 +394,8 @@ function buildSolar() {
     });
     planets.forEach(({ p, holder, mesh, dist, spin }) => {
       const L = THREE.MathUtils.degToRad(p.L0 + 360 * simDays / (p.period * 365.25));
-      holder.position.set(Math.cos(L) * dist, 0, -Math.sin(L) * dist);
+      const dd = distU(p.au);
+      holder.position.set(Math.cos(L) * dd, 0, -Math.sin(L) * dd);
       if (p.id === 'pluto') holder.position.applyAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(17));
       mesh.rotation.y += spin * dt;
     });
@@ -348,8 +411,8 @@ function buildStars() {
   const LY = 4; // unités par année-lumière
   const lvl = makeLevel('stars', { camPos: new THREE.Vector3(40, 70, 120), target: new THREE.Vector3(), min: 2, max: 500, stars: true });
   const g = lvl.group;
-  [5, 10, 15, 20, 25, 40].forEach(ly => {
-    const c = circle(ly * LY, 0x3a5a8a, ly % 10 === 0 ? 0.45 : 0.25, 160, ly === 40);
+  [5, 10, 15, 20, 25, 40, 60].forEach(ly => {
+    const c = circle(ly * LY, 0x3a5a8a, ly % 10 === 0 ? 0.45 : 0.25, 160, ly >= 40);
     g.add(c);
     (lvl.orbits ||= []).push(c);
     const o = new THREE.Object3D(); o.position.set(ly * LY * 0.7071, 0, ly * LY * 0.7071);
@@ -360,7 +423,7 @@ function buildStars() {
     labelsLayer.appendChild(el);
     lvl.bodies.push({ obj: o, el, static: true, level: 'stars' });
   });
-  STARS.forEach(s => {
+  [...STARS, ...NEAR_EXO].forEach(s => {
     const p = sph(s.ra * 15, s.dec, s.dist * LY);
     const holder = new THREE.Group();
     holder.position.copy(p);
@@ -376,7 +439,7 @@ function buildStars() {
     }
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
     holder.add(hit);
-    addBody(lvl, s, holder, { focus: 12, labelClass: s.id === 'sol' ? 'here' : '', pick: hit });
+    addBody(lvl, s, holder, { focus: 12, labelClass: s.id === 'sol' ? 'here' : s.cat ? 'exo' : '', pick: hit });
   });
   return lvl;
 }
@@ -521,16 +584,19 @@ function buildGalaxy() {
   // Objets remarquables positionnés par longitude galactique depuis le Soleil
   const toCenter = sunPos.clone().negate().normalize();
   const rotDir = new THREE.Vector3(Math.sin(phi), 0, -Math.cos(phi));
-  GALAXY_INFO.features.forEach(f => {
-    const l = THREE.MathUtils.degToRad(f.l), b = THREE.MathUtils.degToRad(f.b || 0);
+  [...GALAXY_INFO.features, ...GALAXY_EXTRA].forEach(f => {
+    const lb = f.ra != null ? eqToGal(f.ra * 15, f.dec) : { l: f.l, b: f.b || 0 };
+    const l = THREE.MathUtils.degToRad(lb.l), b = THREE.MathUtils.degToRad(lb.b);
     const d = f.dly / 1000;
     const dir = toCenter.clone().multiplyScalar(Math.cos(l)).add(rotDir.clone().multiplyScalar(Math.sin(l))).multiplyScalar(Math.cos(b));
     dir.y = Math.sin(b);
     const o = new THREE.Group();
     o.position.copy(sunPos).addScaledVector(dir, d);
-    o.add(sprite(f.id === 'omegacen' ? 0xffe2a8 : f.id === 'crab' ? 0x9fd8ff : 0xff8fb5, 1.4, 0.95));
+    o.add(sprite(f.color ?? (f.id === 'omegacen' ? 0xffe2a8 : f.id === 'crab' ? 0x9fd8ff : 0xff8fb5), f.cat === 'Trou noir' ? 1.1 : 1.4, 0.95));
+    if (f.cat === 'Trou noir') o.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0x000000 })));
     g.add(o);
-    addBody(lvl, f, o, { focus: 8, labelClass: 'small' }).hideFar = 45;
+    const hide = f.dly < 1000 ? 22 : 45;
+    addBody(lvl, f, o, { focus: f.dly < 1000 ? 4 : 8, labelClass: 'small' + (f.cat === 'Trou noir' ? ' bh' : f.cat === 'Exoplanète' ? ' exo' : '') }).hideFar = hide;
   });
   lvl.update = dt => { g.rotation.y -= dt * 0.004; };
   lvl.target = new THREE.Vector3();
@@ -695,6 +761,7 @@ function select(body) {
   deselect(true);
   selected = body;
   body.el.classList.add('sel');
+  if (current.custom) { current.lookAt(body); app.onSelect?.(body); return; }
   const dir = camera.position.clone().sub(controls.target).normalize();
   if (dir.y < 0.15) { dir.y = 0.25; dir.normalize(); }
   const followOffset = dir.multiplyScalar(body.focus * (camera.aspect < 1 ? 1.4 : 1));
@@ -711,6 +778,7 @@ function deselect(silent = false) {
 
 function home() {
   deselect();
+  if (current.custom) { current.home(); return; }
   flyTo(homeView(current), current.target.clone());
 }
 
@@ -720,18 +788,24 @@ function setLevel(id, then) {
   if (lvl === current) { then?.(); return; }
   document.getElementById('fade').classList.add('on');
   setTimeout(() => {
-    if (current) current.group.visible = false;
+    if (current) { current.group.visible = false; current.exit?.(); }
     deselect();
     current = lvl;
     lvl.group.visible = true;
     starfield.visible = lvl.stars;
     labelsLayer.querySelectorAll('.label').forEach(el => { el.style.display = 'none'; });
-    controls.minDistance = lvl.min;
-    controls.maxDistance = lvl.max;
-    const h = homeView(lvl);
-    camera.position.copy(h).sub(lvl.target).multiplyScalar(1.6).add(lvl.target);
-    controls.target.copy(lvl.target);
-    flyTo(h, lvl.target.clone(), 1.8);
+    fly = null;
+    controls.enabled = !lvl.custom;
+    if (lvl.custom) {
+      lvl.enter();
+    } else {
+      controls.minDistance = lvl.min;
+      controls.maxDistance = lvl.max;
+      const h = homeView(lvl);
+      camera.position.copy(h).sub(lvl.target).multiplyScalar(1.6).add(lvl.target);
+      controls.target.copy(lvl.target);
+      flyTo(h, lvl.target.clone(), 1.8);
+    }
     document.getElementById('fade').classList.remove('on');
     app.onLevel?.(lvl);
     then?.();
@@ -776,7 +850,7 @@ function updateLabels() {
     worldPos(b.obj, tmpV);
     const d = tmpV.distanceTo(camera.position);
     tmpV.project(camera);
-    const hidden = tmpV.z > 1 || tmpV.z < -1 || Math.abs(tmpV.x) > 1.2 || Math.abs(tmpV.y) > 1.2 || (b.hideFar && d > b.hideFar && b !== selected);
+    const hidden = b.isHidden?.() || tmpV.z > 1 || tmpV.z < -1 || Math.abs(tmpV.x) > 1.2 || Math.abs(tmpV.y) > 1.2 || (b.hideFar && d > b.hideFar && b !== selected);
     if (hidden) { b.el.style.display = 'none'; return; }
     b.el.style.display = '';
     const x = (tmpV.x * 0.5 + 0.5) * w, y = (-tmpV.y * 0.5 + 0.5) * h;
@@ -795,7 +869,9 @@ function animate() {
   current.update(dt);
   scene.updateMatrixWorld();
 
-  if (fly) {
+  if (current.custom) {
+    // vue gérée par le niveau (ciel de ce soir)
+  } else if (fly) {
     fly.t += dt;
     const k = ease(Math.min(1, fly.t / fly.dur));
     let pos = fly.pos, target = fly.target;
@@ -824,7 +900,7 @@ function animate() {
     if (Math.abs(viewShift.cur) < 0.5) camera.clearViewOffset();
     else camera.setViewOffset(window.innerWidth, window.innerHeight, 0, viewShift.cur, window.innerWidth, window.innerHeight);
   }
-  controls.update();
+  if (!current.custom) controls.update();
   starfield.position.copy(camera.position);
   updateLabels();
   renderer.render(scene, camera);
@@ -842,6 +918,18 @@ const app = {
   levels, settings, applySettings, setLevel, select, deselect, goTo, findBody, home,
   setPanelShift(on) { viewShift.target = on && window.innerWidth <= 760 ? window.innerHeight * 0.27 : 0; },
   get current() { return current; },
+  get sky() { return levels.sky?.api; },
+  get realScale() { return realTarget === 1; },
+  setRealScale(on) {
+    realTarget = on ? 1 : 0;
+    const s = levels.solar;
+    s.camPos = on ? new THREE.Vector3(0, 260, 420) : new THREE.Vector3(0, 60, 95);
+    s.min = on ? 0.0004 : 0.6; s.max = on ? 2600 : 750;
+    if (current === s) {
+      controls.minDistance = s.min; controls.maxDistance = s.max;
+      if (!selected) flyTo(homeView(s), s.target.clone(), 2.2);
+    }
+  },
   get selected() { return selected; },
   allBodies: () => Object.values(levels).flatMap(l => l.bodies.filter(b => !b.static)),
   time: {
@@ -861,6 +949,7 @@ const steps = [
   ['Enroulement de la Voie lactée…', buildGalaxy],
   ['Rassemblement du Groupe local…', buildLocal],
   ['Tissage de la toile cosmique…', buildUniverse],
+  ['Calcul du ciel de ce soir…', () => createSky({ makeLevel, addBody, sprite, camera, renderer, scene, DOT, labelsLayer, selected: () => selected })],
 ];
 let si = 0;
 function nextStep() {

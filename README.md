@@ -10,7 +10,7 @@ Mini application web pour explorer en 3D, du plus proche au plus lointain :
 
 Chaque objet a une fiche d'informations en français (chiffres clés, description, anecdote, taille comparée à la Terre, poids et âge sur place).
 
-Fonctionnalités : recherche, visite guidée de la Terre au bord de l'Univers, comparateur de tailles (planètes et étoiles), chronologie de l'Univers, quiz, réglages (orbites, étiquettes, qualité), vitesse du temps réglable. Le Système solaire inclut les lunes principales, la comète de Halley, les sondes Voyager 1 et 2, New Horizons et l'héliosphère. Toutes les textures sont générées par le code (aucune image externe).
+Fonctionnalités : ciel de ce soir (le vrai ciel au-dessus de toi, avec gyroscope, boussole et position), échelle réelle du Système solaire, voyage à la vitesse de la lumière, événements à venir (éclipses, étoiles filantes, oppositions, phases de la Lune), missions spatiales, exoplanètes, trous noirs et nébuleuses, recherche, visite guidée de la Terre au bord de l'Univers, comparateur de tailles (planètes et étoiles), chronologie de l'Univers, quiz, réglages (orbites, étiquettes, qualité), vitesse du temps réglable. Le Système solaire inclut les lunes principales, la comète de Halley, les sondes Voyager 1 et 2, New Horizons et l'héliosphère. Toutes les textures sont générées par le code (aucune image externe).
 
 ## Utilisation hors-ligne sur iPhone
 

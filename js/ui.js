@@ -1,6 +1,8 @@
 // Interface : navigation, fiches, recherche, visite guidée, comparateur, chronologie, quiz, réglages.
 import { LEVELS, PLANETS, MOON } from './data.js';
 import { PLANET_EXTRA, MOONS, TIMELINE, QUIZ, TOUR, STAR_SIZES } from './extra.js';
+import { MISSIONS, METEORS, ECLIPSES, LIGHT_TRIP } from './extra2.js';
+import { moonPhases, oppositions } from './astro.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -33,6 +35,12 @@ const I = {
   quiz: svg('<path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.2-1.5 2.1V15"/><circle cx="12" cy="18.5" r=".6" fill="currentColor"/><circle cx="12" cy="12" r="9.5"/>'),
   list: svg('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
   settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  sky: svg('<path d="M3 17h18"/><path d="M5 17a7 7 0 0 1 14 0" opacity=".6"/><circle cx="7" cy="6" r=".9" fill="currentColor"/><circle cx="16" cy="4.5" r=".9" fill="currentColor"/><circle cx="12" cy="9" r=".9" fill="currentColor"/><circle cx="19.5" cy="9.5" r=".7" fill="currentColor"/><path d="M3 20.5h18" opacity=".4"/>'),
+  gyro: svg('<circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2 13 13l-3.8 1.8L11 11z" fill="currentColor"/>'),
+  pin: svg('<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  rocket: svg('<path d="M12 15c-1.5 0-3-1.5-3-3 0-4 3-8.5 3-8.5s3 4.5 3 8.5c0 1.5-1.5 3-3 3z"/><path d="M9 12l-3 3v3l3-1.5M15 12l3 3v3l-3-1.5M11 18.5c0 1.5 1 2.5 1 2.5s1-1 1-2.5"/>'),
+  calendar: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.4" fill="currentColor"/>'),
+  light: svg('<path d="M2 12h6M16 12h6"/><path d="M12 6l6 6-6 6-6-6z"/><path d="M4 8l3 2M4 16l3-2M20 8l-3 2M20 16l-3-2" opacity=".6"/>'),
   info: svg('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/>'),
   // échelles
   solar: svg('<circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="9.5" ry="4" opacity=".7"/><circle cx="20" cy="10.6" r="1.3" fill="currentColor" stroke="none"/>'),
@@ -43,6 +51,7 @@ const I = {
 };
 
 const LEVEL_UI = {
+  sky: { icon: I.sky, size: 'en direct' },
   solar: { icon: I.solar, size: '≈ 10⁻³ a.l.' },
   stars: { icon: I.stars, size: '≈ 50 a.l.' },
   galaxy: { icon: I.galaxy, size: '≈ 10⁵ a.l.' },
@@ -71,6 +80,7 @@ export function initUI(a) {
 
   buildDock();
   buildTime();
+  buildSky();
 
   $('[data-open=search]').addEventListener('click', openSearch);
   $('[data-open=explore]').addEventListener('click', openExplore);
@@ -93,6 +103,8 @@ export function initUI(a) {
     $('#levelTitle').textContent = info.label;
     $('#levelScale').textContent = info.scale;
     $('#timebar').hidden = lvl.id !== 'solar';
+    $('#skybar').hidden = lvl.id !== 'sky';
+    if (lvl.id === 'sky') updateSkyBar();
     document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.level === lvl.id));
     $('#dock .on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     closePanel();
@@ -100,6 +112,7 @@ export function initUI(a) {
   let frame = 0;
   app.onFrame = () => {
     if (++frame % 6 === 0 && app.current?.id === 'solar') updateDate();
+    if (frame % 30 === 0 && app.current?.id === 'sky') { updateSkyBar(); if (app.selected && $('#panel').classList.contains('open')) updateSkyInfo(); }
     if (tour.on) tourTick();
   };
 
@@ -147,6 +160,13 @@ function buildTime() {
   slider.addEventListener('input', () => { paused = false; apply(); });
   $('#tPause').addEventListener('click', () => { paused = !paused; apply(); });
   $('#tNow').addEventListener('click', () => { app.time.now(); toast('Positions des planètes à la date d\'aujourd\'hui'); });
+  $('#tReal').addEventListener('click', () => {
+    const on = !app.realScale;
+    app.setRealScale(on);
+    $('#tReal').classList.toggle('on', on);
+    toast(on ? 'Distances et tailles réelles : les planètes deviennent presque invisibles ! Touche un nom pour zoomer.' : 'Retour à l\'échelle compressée', 5500);
+    if (app.selected) setTimeout(() => app.select(app.selected), 50);
+  });
   apply();
 }
 function updateDate() {
@@ -156,6 +176,8 @@ function updateDate() {
 // ---------- Fiche d'un objet ----------
 function bodyKind(b) {
   const id = b.data.id;
+  if (b.data.cat) return b.data.cat;
+  if (b.level === 'sky' && !PLANET_EXTRA[id]) return 'Étoile · ciel de ce soir';
   if (PLANET_EXTRA[id]) return PLANET_EXTRA[id].kind;
   const moon = MOONS.find(m => m.id === id);
   if (moon) return 'Lune de ' + PLANETS.find(p => p.id === moon.parent).name;
@@ -228,6 +250,18 @@ function renderPanel(body) {
   pb.append(h('div', { class: 'hero' }, orb, h('div', { class: 'ht' },
     h('span', { class: 'kind' }, bodyKind(body)), h('h2', {}, d.name), d.subtitle ? h('p', {}, d.subtitle) : null)));
 
+  if (body.level === 'sky') {
+    const box = h('div', { class: 'skyinfo' });
+    pb.append(h('div', { class: 'psec' }, h('h3', {}, 'Dans ton ciel'), box));
+    const extra = h('div', { class: 'related', style: 'margin-top:10px' });
+    if (PLANET_EXTRA[d.id] || MOONS.find(m => m.id === d.id)) {
+      extra.append(h('button', { class: 'chip', onclick: () => app.goTo('solar', d.id) }, 'Voir dans le Système solaire'));
+    }
+    const link = { sirius_s: ['stars', 'sirius'], vega_s: ['stars', 'vega'], altair_s: ['stars', 'altair'], procyon_s: ['stars', 'procyon'], acen_s: ['stars', 'acen'], fomalhaut_s: ['stars', 'fomalhaut'], betelgeuse: ['galaxy', 'betelgeuse_g'], alcyone: ['galaxy', 'pleiades'] }[d.id];
+    if (link) extra.append(h('button', { class: 'chip', onclick: () => app.goTo(...link) }, 'Voir en 3D parmi les étoiles'));
+    if (extra.children.length) box.after(extra);
+    updateSkyInfo(box);
+  }
   if (d.facts?.length) {
     pb.append(h('div', { class: 'psec' }, h('h3', {}, 'En chiffres'),
       h('div', { class: 'stats' }, d.facts.map(([k, v]) => h('div', { class: 'stat' + (v.length > 30 ? ' wide' : '') }, h('small', {}, k), h('span', {}, v))))));
@@ -237,7 +271,7 @@ function renderPanel(body) {
 
   // Taille comparée à la Terre
   const rk = radiusOf(d.id);
-  if (rk && d.id !== 'earth') {
+  if (rk && d.id !== 'earth' && body.level !== 'sky') {
     const max = 110, ratio = rk / 6371;
     const big = Math.max(rk, 6371);
     const px = r => Math.max(3, (r / big) * max);
@@ -251,7 +285,7 @@ function renderPanel(body) {
 
   // Toi sur cet astre
   const g = gravityOf(d.id);
-  if (g && d.id !== 'earth') {
+  if (g && d.id !== 'earth' && body.level !== 'sky') {
     const planet = PLANETS.find(p => p.id === d.id);
     const weight = h('input', { type: 'number', inputmode: 'decimal', value: store.get('weight', 60), min: 1, max: 500 });
     const age = h('input', { type: 'number', inputmode: 'decimal', value: store.get('age', 30), min: 1, max: 130 });
@@ -334,10 +368,14 @@ function openSheet(title, content) {
   b.scrollTop = 0;
   $('#sheet').classList.add('open');
 }
-function closeSheet() { $('#sheet').classList.remove('open'); }
+function closeSheet() { $('#sheet').classList.remove('open'); cancelAnimationFrame(lightRaf); }
 
 function openExplore() {
   const tiles = [
+    ['Ciel de ce soir', 'Pointe ton iPhone vers le ciel', I.sky, '#7fd6ff', () => { closeSheet(); app.setLevel('sky'); }],
+    ['Voyage à la vitesse de la lumière', 'Combien de temps pour aller où ?', I.light, '#fff1a8', openLight],
+    ['Événements à venir', 'Éclipses, étoiles filantes, oppositions', I.calendar, '#ff9a6b', openEvents],
+    ['Missions spatiales', 'De Spoutnik à Artemis II', I.rocket, '#ff7a90', openMissions],
     ['Visite guidée', 'De la Terre jusqu\'au bord de l\'Univers', I.tour, '#ffcf6e', startTour],
     ['Comparer les tailles', 'Planètes et étoiles côte à côte', I.compare, '#7fd6ff', openCompare],
     ['Chronologie', '13,8 milliards d\'années d\'histoire', I.time, '#b18cff', openTimeline],
@@ -360,7 +398,7 @@ function resultItem(b, onPick) {
 function pick(b) { closeSheet(); app.select(b); }
 
 function openSearch() {
-  const all = app.allBodies();
+  const all = app.allBodies().filter(b => !(b.level === 'sky' && (PLANET_EXTRA[b.data.id] || ['sirius_s', 'vega_s', 'altair_s', 'procyon_s', 'acen_s', 'fomalhaut_s', 'betelgeuse', 'alcyone'].includes(b.data.id))));
   const input = h('input', { type: 'search', placeholder: 'Planète, étoile, galaxie…', autocomplete: 'off', enterkeyhint: 'search' });
   const ul = h('ul', { class: 'results' });
   const run = () => {
@@ -534,6 +572,181 @@ function stopTour() {
   document.body.classList.remove('touring');
   $('#tourbar').hidden = true;
   if (app.selected) renderPanel(app.selected);
+}
+
+// ---------- Ciel de ce soir ----------
+function buildSky() {
+  $('#sGyro').innerHTML = I.gyro;
+  $('#sLoc').innerHTML = I.pin;
+  const sky = app.sky;
+  app.levels.sky.onNight = () => { $('#sSlider').value = Math.min(24, sky.st.offsetH); toast('Il fait jour : voici le ciel de ce soir à 22 h. Fais glisser pour changer l\'heure.', 5500); };
+  $('#sSlider').addEventListener('input', e => { sky.setOffset(parseFloat(e.target.value)); updateSkyBar(); });
+  $('#sNow').addEventListener('click', () => { $('#sSlider').value = 0; sky.setOffset(0); updateSkyBar(); });
+  $('#sGyro').addEventListener('click', async () => {
+    if (sky.st.gyro) { sky.disableGyro(); $('#sGyro').classList.remove('on'); toast('Boussole désactivée : fais glisser pour regarder autour.'); return; }
+    const ok = await sky.enableGyro();
+    $('#sGyro').classList.toggle('on', ok);
+    toast(ok ? 'Pointe ton téléphone vers le ciel. Si le nord est décalé, fais un « 8 » avec le téléphone pour calibrer la boussole.' : 'Gyroscope indisponible sur cet appareil : fais glisser pour regarder autour.', 6500);
+  });
+  $('#sLoc').addEventListener('click', () => {
+    if (!navigator.geolocation) { toast('Localisation indisponible.'); return; }
+    toast('Recherche de ta position…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      sky.setLocation(pos.coords.latitude, pos.coords.longitude, `Ta position (${pos.coords.latitude.toFixed(1)}°, ${pos.coords.longitude.toFixed(1)}°)`);
+      updateSkyBar(); toast('Ciel calculé pour ta position.');
+    }, () => toast('Position refusée : le ciel reste calculé pour Paris.'), { timeout: 10000, maximumAge: 3600000 });
+  });
+}
+function updateSkyBar() {
+  const sky = app.sky;
+  const d = sky.skyDate();
+  const off = sky.st.offsetH;
+  const time = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const day = Math.abs(off) < 0.25 ? 'Maintenant' : d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  $('#sTime').textContent = `${day} · ${time}`;
+  $('#sPlace').textContent = sky.loc.name;
+}
+function updateSkyInfo(box = $('#panel .skyinfo')) {
+  const b = app.selected;
+  if (!box || !b || b.level !== 'sky') return;
+  const info = app.sky.describe(b);
+  if (!info) return;
+  box.innerHTML = '';
+  const up = info.alt > 0;
+  const stats = h('div', { class: 'stats' },
+    h('div', { class: 'stat' }, h('small', {}, 'Hauteur'), h('span', {}, `${Math.round(info.alt)}° ${up ? 'au-dessus' : 'sous'} l'horizon`)),
+    h('div', { class: 'stat' }, h('small', {}, 'Direction'), h('span', {}, `${info.dir} (${Math.round(info.az)}°)`)));
+  box.append(h('p', { class: 'visible ' + (up ? 'ok' : 'ko') }, up ? 'Visible maintenant dans ton ciel' : 'Sous l\'horizon pour le moment'), stats);
+  if (b.data.id === 'moon') box.append(h('p', { class: 'note' }, app.sky.moonText()));
+  if (b.data.id === 'sun' && up) box.append(h('p', { class: 'note' }, 'Ne regarde jamais le Soleil directement, surtout avec des jumelles !'));
+}
+
+// ---------- Missions spatiales ----------
+function openMissions() {
+  openSheet('Missions spatiales', h('div', {},
+    h('p', { class: 'note', style: 'margin:0 0 14px' }, 'Les grandes étapes de l\'exploration spatiale. Touche « Voir en 3D » pour aller à la destination.'),
+    h('ol', { class: 'timeline missions' }, MISSIONS.map(m => h('li', {},
+      h('time', {}, `${m.year} · ${m.agency}`), h('b', {}, m.name), h('p', {}, m.text),
+      m.target ? h('button', { class: 'chip', onclick: () => { closeSheet(); app.goTo(...m.target); } }, 'Voir en 3D') : null)))));
+}
+
+// ---------- Événements à venir ----------
+const PNAME = { mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturne', uranus: 'Uranus', neptune: 'Neptune' };
+function computeEvents() {
+  const now = new Date();
+  const ev = [];
+  moonPhases(now, 60).forEach(p => ev.push({ date: p.date, icon: p.type === 'full' ? '🌕' : '🌑', title: p.type === 'full' ? 'Pleine lune' : 'Nouvelle lune',
+    text: p.type === 'full' ? 'La Lune est entièrement éclairée et se lève au coucher du Soleil.' : 'La Lune est invisible : nuit idéale pour observer les étoiles et la Voie lactée.', target: ['sky', 'moon'] }));
+  Object.keys(PNAME).forEach(id => oppositions(id, now, 760).forEach(d => ev.push({ date: d, icon: '🪐', title: `Opposition de ${PNAME[id]}`,
+    text: `${PNAME[id]} est à l'opposé du Soleil : visible toute la nuit, au plus près et au plus brillant de l'année.`, target: ['solar', id] })));
+  METEORS.forEach(m => {
+    let d = new Date(now.getFullYear(), m.m, m.d, 23);
+    if (d < now) d = new Date(now.getFullYear() + 1, m.m, m.d, 23);
+    ev.push({ date: d, icon: '☄️', title: `Étoiles filantes : ${m.name}`, text: `${m.text} Jusqu'à ${m.zhr} météores par heure au maximum, loin des lumières.` });
+  });
+  ECLIPSES.forEach(e => {
+    const d = new Date(e.date + 'T12:00:00Z');
+    if (d > now) ev.push({ date: d, icon: e.type === 'solaire' ? '🌒' : '🌘', title: e.name, text: e.text, target: e.type === 'solaire' ? ['solar', 'sun'] : ['solar', 'moon'], big: e.type === 'solaire' && /totale/.test(e.name) });
+  });
+  return ev.filter(e => e.date - now < 2.2 * 365 * 86400000).sort((a, b) => a.date - b.date);
+}
+function openEvents() {
+  const now = new Date();
+  const list = h('ul', { class: 'events' });
+  let lastMonth = '';
+  computeEvents().forEach(e => {
+    const month = e.date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    if (month !== lastMonth) { list.append(h('li', { class: 'group-title' }, month)); lastMonth = month; }
+    const days = Math.round((e.date - now) / 86400000);
+    list.append(h('li', { class: 'event' + (e.big ? ' big' : '') },
+      h('div', { class: 'eicon' }, e.icon),
+      h('div', { class: 'ebody' },
+        h('small', {}, `${e.date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${days <= 0 ? 'aujourd\'hui' : days === 1 ? 'demain' : `dans ${days} jours`}`),
+        h('b', {}, e.title), h('p', {}, e.text),
+        e.target ? h('button', { class: 'chip', onclick: () => { closeSheet(); app.goTo(...e.target); } }, e.target[0] === 'sky' ? 'Voir dans le ciel' : 'Voir en 3D') : null)));
+  });
+  openSheet('Événements à venir', h('div', {},
+    h('p', { class: 'note', style: 'margin:0 0 6px' }, 'Phases de la Lune et oppositions calculées par l\'app ; éclipses d\'après la NASA.'), list));
+}
+
+// ---------- Voyage à la vitesse de la lumière ----------
+const C_KM = 299792.458, YEAR = 31557600;
+function fmtDur(sec) {
+  const f = (v, d = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
+  if (sec < 60) return `${f(sec)} s`;
+  if (sec < 3600) return `${Math.floor(sec / 60)} min ${Math.round(sec % 60)} s`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min`;
+  if (sec < YEAR) return `${f(sec / 86400, sec < 864000 ? 1 : 0)} jours`;
+  const y = sec / YEAR;
+  if (y < 1e6) return `${f(y, y < 10 ? 2 : 0)} an${y >= 2 ? 's' : ''}`;
+  if (y < 1e9) return `${f(y / 1e6)} million${y >= 2e6 ? 's' : ''} d'années`;
+  return `${f(y / 1e9)} milliard${y >= 2e9 ? 's' : ''} d'années`;
+}
+function fmtDist(km) {
+  const f = (v, d = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
+  if (km < 1e6) return `${f(km, 0)} km`;
+  if (km < 1e9) return `${f(km / 1e6)} millions de km`;
+  if (km < 1e12) return `${f(km / 1e9)} milliards de km`;
+  const ly = km / (C_KM * YEAR);
+  if (ly < 1e6) return `${f(ly, ly < 10 ? 2 : 0)} années-lumière`;
+  if (ly < 1e9) return `${f(ly / 1e6)} millions d'années-lumière`;
+  return `${f(ly / 1e9)} milliards d'années-lumière`;
+}
+let lightRaf = 0;
+function openLight() {
+  const items = LIGHT_TRIP.map(m => {
+    const sec = m.km ? m.km / C_KM : m.ly * YEAR;
+    const km = m.km || m.ly * C_KM * YEAR;
+    return { ...m, sec, km };
+  });
+  const MAXLOG = Math.log10(items[items.length - 1].sec) + 0.15;
+  const clock = h('div', { class: 'lclock' }, '0 s');
+  const dist = h('div', { class: 'ldist' }, '0 km');
+  const fill = h('i');
+  const track = h('div', { class: 'ltrack' }, fill);
+  items.forEach(it => track.append(h('span', { style: `left:${(Math.log10(it.sec) / MAXLOG) * 100}%` })));
+  const play = h('button', { class: 'btn' }, 'Partir !');
+  const rows = items.map(it => h('li', {},
+    h('div', { class: 'ldot' }),
+    h('div', { class: 'lbody' },
+      h('b', {}, it.name),
+      h('small', {}, `${fmtDist(it.km)}${it.note ? ' (' + it.note + ')' : ''}`),
+      h('div', { class: 'ltimes' },
+        h('span', { class: 'lt' }, `⚡ ${fmtDur(it.sec)}`),
+        h('span', {}, `🚀 Voyager : ${fmtDur(it.km / 17)}`)),
+      it.target ? h('button', { class: 'chip', onclick: () => { cancelAnimationFrame(lightRaf); closeSheet(); app.goTo(...it.target); } }, 'Voir') : null)));
+  const ul = h('ol', { class: 'lightlist' }, rows);
+  let x = 0, running = false, last = 0;
+  const DURATION = 45;
+  const step = now => {
+    if (!running) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    x = Math.min(MAXLOG, x + (MAXLOG / DURATION) * dt);
+    const sec = Math.pow(10, x) - 1;
+    clock.textContent = fmtDur(Math.max(0, sec));
+    dist.textContent = fmtDist(Math.max(0, sec) * C_KM);
+    fill.style.width = `${(x / MAXLOG) * 100}%`;
+    items.forEach((it, i) => {
+      const reached = sec >= it.sec;
+      if (reached && !rows[i].classList.contains('on')) {
+        rows[i].classList.add('on');
+        rows[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+    if (x >= MAXLOG) { running = false; play.textContent = 'Recommencer'; return; }
+    lightRaf = requestAnimationFrame(step);
+  };
+  play.addEventListener('click', () => {
+    if (running) { running = false; play.textContent = 'Reprendre'; return; }
+    if (x >= MAXLOG) { x = 0; rows.forEach(r => r.classList.remove('on')); }
+    running = true; play.textContent = 'Pause'; last = performance.now();
+    lightRaf = requestAnimationFrame(step);
+  });
+  openSheet('Voyage à la vitesse de la lumière', h('div', { class: 'light' },
+    h('div', { class: 'lhead' }, h('small', {}, 'Temps écoulé à 300 000 km/s'), clock, dist, track, h('div', { class: 'lrow' }, play)),
+    h('p', { class: 'note' }, 'Rien ne va plus vite que la lumière. Le temps défile de plus en plus vite (échelle logarithmique). 🚀 = durée à la vitesse de Voyager 1 (17 km/s).'),
+    ul,
+    h('p', { class: 'note' }, 'Et le bord de l\'Univers observable ? Impossible à atteindre : l\'espace s\'étend plus vite que la lumière ne peut le traverser.')));
 }
 
 export { MOON };

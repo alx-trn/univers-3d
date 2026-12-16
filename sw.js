@@ -1,8 +1,8 @@
 // Service worker : met toute l'app en cache pour un usage hors-ligne.
-const VERSION = 'univers-v2';
+const VERSION = 'univers-v3';
 const FILES = [
   './', './index.html', './css/style.css', './manifest.webmanifest',
-  './js/main.js', './js/data.js', './js/textures.js', './js/extra.js', './js/ui.js',
+  './js/main.js', './js/data.js', './js/textures.js', './js/extra.js', './js/ui.js', './js/extra2.js', './js/astro.js', './js/sky.js',
   './vendor/three.module.js', './vendor/three.core.js', './vendor/OrbitControls.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];

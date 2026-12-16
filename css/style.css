@@ -49,6 +49,7 @@ svg { display: block; }
   padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.05);
   font-size: 13px; font-weight: 500; white-space: nowrap;
 }
+.chip .short { display: none; }
 .chip.on, .chip:active { background: rgba(255, 207, 110, 0.16); border-color: rgba(255, 207, 110, 0.5); color: var(--gold); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border-radius: 14px;
@@ -279,6 +280,59 @@ body.touring #bottom, body.touring #panel, body.touring #actions { opacity: 0; p
 .orb::after { content: ""; position: absolute; inset: -16px -34px; border: 2px solid rgba(255, 220, 150, .45); border-radius: 50%; transform: rotate(-20deg) scaleY(.3); }
 @keyframes pulse { 50% { box-shadow: 0 0 80px rgba(245, 167, 66, .85); } }
 
+
+/* Nouveaux types d'étiquettes */
+.label.exo { color: #9fe8ff; }
+.label.exo::before { background: #7fd6ff; }
+.label.bh::before { background: #b48cff; box-shadow: 0 0 0 2px rgba(180, 140, 255, .35); }
+.label.planet { color: #ffe9b8; font-weight: 600; }
+.label.cardinal { color: #9fb8e8; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+.label.cardinal.minor { font-size: 10.5px; font-weight: 500; opacity: .7; }
+.label.constel { color: rgba(140, 170, 235, .6); font-size: 10.5px; font-style: italic; letter-spacing: .06em; }
+
+/* Barre du ciel */
+#skybar { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; border-radius: 999px; max-width: 100%;
+  background: var(--glass); border: 1px solid var(--line); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+#skybar[hidden] { display: none; }
+#skybar .icon { background: rgba(255, 255, 255, .06); }
+#skybar .icon.on, #tReal.on { color: #1d1200; background: linear-gradient(180deg, var(--gold), var(--gold-2)); }
+#skybar .tdate { min-width: 120px; }
+#skybar .tdate small { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.skyinfo .visible { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+.skyinfo .visible.ok { color: #6fe0a0; }
+.skyinfo .visible.ko { color: var(--muted); }
+
+/* Événements */
+.events { list-style: none; margin: 0; padding: 0; }
+.event { display: flex; gap: 12px; padding: 12px; margin-bottom: 8px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); }
+.event.big { background: linear-gradient(135deg, rgba(255, 207, 110, .14), rgba(255, 207, 110, .03)); border-color: rgba(255, 207, 110, .35); }
+.eicon { font-size: 26px; line-height: 1; width: 34px; flex: none; text-align: center; padding-top: 2px; }
+.ebody { min-width: 0; }
+.ebody small { color: var(--gold); font-size: 11.5px; font-weight: 600; }
+.ebody b { display: block; font-size: 15px; margin: 2px 0; }
+.ebody p { margin: 0 0 6px; font-size: 13px; color: #c9d0e4; line-height: 1.45; }
+
+/* Voyage à la vitesse de la lumière */
+.lhead { position: sticky; top: -4px; z-index: 2; padding: 16px; border-radius: 20px; text-align: center; margin-bottom: 8px;
+  background: radial-gradient(circle at 50% 0, rgba(255, 241, 168, .18), rgba(10, 13, 26, 0) 70%), #0b0e1c; border: 1px solid rgba(255, 241, 168, .25); }
+.lhead small { color: var(--muted); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; }
+.lclock { font-size: 30px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.ldist { color: var(--cyan); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ltrack { position: relative; height: 6px; margin: 14px 4px 14px; border-radius: 3px; background: rgba(255, 255, 255, .08); }
+.ltrack i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--cyan), #fff1a8); box-shadow: 0 0 12px #fff1a8; }
+.ltrack span { position: absolute; top: -3px; width: 2px; height: 12px; background: rgba(255, 255, 255, .35); }
+.lrow { display: flex; justify-content: center; }
+.lightlist { list-style: none; margin: 10px 0 0; padding: 0; }
+.lightlist li { display: flex; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); opacity: .55; transition: opacity .4s; }
+.lightlist li.on { opacity: 1; }
+.ldot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; flex: none; border: 2px solid var(--muted); transition: all .4s; }
+.lightlist li.on .ldot { background: #fff1a8; border-color: #fff1a8; box-shadow: 0 0 10px #fff1a8; }
+.lbody { flex: 1; min-width: 0; }
+.lbody b { display: block; font-size: 14.5px; }
+.lbody small { color: var(--muted); font-size: 12px; }
+.ltimes { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 6px; font-size: 12.5px; color: #c9d0e4; }
+.ltimes .lt { color: #fff1a8; font-weight: 600; }
+
 /* Téléphone */
 @media (max-width: 760px) {
   #brand { top: calc(var(--st) + 12px); left: calc(var(--sl) + 16px); }
@@ -291,7 +345,18 @@ body.touring #bottom, body.touring #panel, body.touring #actions { opacity: 0; p
   #dock button small { display: none; }
   #dock button b { font-size: 10.5px; }
   #dock button svg { width: 22px; height: 22px; }
-  #timebar { gap: 6px; }
+  #timebar { gap: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  #timebar::-webkit-scrollbar { display: none; }
+  #timebar > * { flex: none; }
+  #skybar { gap: 6px; width: 100%; }
+  #timebar { width: 100%; justify-content: space-between; }
+  .chip .long { display: none; }
+  .chip .short { display: inline; }
+  #timebar .tdate { min-width: 0; }
+  #skybar input[type=range] { width: 64px; flex: none; }
+  #skybar .tdate span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  #skybar .tdate { min-width: 0; flex: 1; }
+  #skybar .tdate small { max-width: 110px; }
   input[type=range] { width: 92px; }
   .tdate { min-width: 86px; }
   .label { font-size: 11.5px; padding: 2px 9px 2px 7px; }
