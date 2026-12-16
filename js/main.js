@@ -4,6 +4,8 @@ import {
   LEVELS, SUN, PLANETS, MOON, BELTS, STARS, GALAXY_INFO, LOCAL_GROUP, LOCAL_GROUP_INFO, UNIVERSE,
 } from './data.js';
 import { planetTexture, sunTexture, cmbTexture, ringTexture, glowTexture, makeNoise } from './textures.js';
+import { MOONS, COMET, PROBES, HELIOSPHERE } from './extra.js';
+import { initUI } from './ui.js';
 
 const isSmall = Math.min(window.innerWidth, window.innerHeight) < 700;
 const DETAIL = isSmall ? 0.65 : 1;
@@ -129,7 +131,8 @@ const auToUnits = au => 12 * Math.pow(au, 0.55);
 const kmToRadius = km => 0.3 + 0.26 * Math.sqrt(km / 1000);
 
 function buildSolar() {
-  const lvl = makeLevel('solar', { camPos: new THREE.Vector3(0, 60, 95), target: new THREE.Vector3(), min: 1.2, max: 400, stars: true });
+  const lvl = makeLevel('solar', { camPos: new THREE.Vector3(0, 60, 95), target: new THREE.Vector3(), min: 0.6, max: 750, stars: true });
+  lvl.orbits = [];
   const g = lvl.group;
 
   g.add(new THREE.AmbientLight(0xffffff, 0.09));
@@ -141,9 +144,10 @@ function buildSolar() {
   g.add(sunMesh);
   const sunGlow = sprite(0xffcc66, 20, 0.85);
   g.add(sunGlow);
-  addBody(lvl, SUN, sunMesh, { focus: 14, labelClass: 'big', pick: sunMesh });
+  addBody(lvl, SUN, sunMesh, { focus: 14, labelClass: 'big', pick: sunMesh }).thumb = sunMesh.material.map.image;
 
   const planets = [];
+  const moonPivots = [];
   PLANETS.forEach((p, i) => {
     const r = kmToRadius(p.radiusKm);
     const dist = auToUnits(p.au);
@@ -178,23 +182,35 @@ function buildSolar() {
     const orbit = circle(dist, p.dwarf ? 0x886a55 : 0x3b5a9a, p.dwarf ? 0.35 : 0.45);
     if (p.id === 'pluto') orbit.rotation.x = THREE.MathUtils.degToRad(17); // Pluton : orbite inclinée
     g.add(orbit);
+    lvl.orbits.push(orbit);
 
     const body = addBody(lvl, p, holder, { focus: Math.max(r * 6, 3.2), labelClass: p.dwarf ? 'dim' : '', pick: mesh });
+    body.thumb = mesh.material.map.image;
     planets.push({ p, holder, mesh, dist, orbit, body, spin: Math.sign(p.day) * 0.4 * Math.pow(10 / Math.abs(p.day), 0.3) });
 
+    const addMoon = (data, radius, orbitR, period, tex, hideFar) => {
+      const mm = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+      const pivot = new THREE.Group();
+      pivot.rotation.y = Math.random() * Math.PI * 2;
+      pivot.add(mm);
+      mm.position.x = orbitR;
+      holder.add(pivot);
+      const ring = circle(orbitR, 0x6f86b8, 0.18, 96);
+      holder.add(ring);
+      lvl.orbits.push(ring);
+      const mb = addBody(lvl, data, mm, { focus: Math.max(radius * 9, 1.4), labelClass: 'dim small moon', pick: mm });
+      mb.hideFar = hideFar;
+      mb.thumb = tex.image;
+      moonPivots.push({ pivot, period });
+    };
     if (p.id === 'earth') {
-      const moonMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(kmToRadius(1737) * 0.55, 32, 16),
-        new THREE.MeshStandardMaterial({ map: planetTexture({ type: 'rocky', palette: [[80, 80, 82], [150, 150, 150], [200, 200, 198]] }, 77), roughness: 1 }),
-      );
-      const moonPivot = new THREE.Group();
-      moonPivot.add(moonMesh);
-      moonMesh.position.x = 2.0;
-      holder.add(moonPivot);
-      const mb = addBody(lvl, MOON, moonMesh, { focus: 2.2, labelClass: 'dim small', pick: moonMesh });
-      mb.hideFar = 40;
-      planets.moon = moonPivot;
+      addMoon(MOON, kmToRadius(1737) * 0.55, 2.0, 27.32,
+        planetTexture({ type: 'rocky', palette: [[80, 80, 82], [150, 150, 150], [200, 200, 198]] }, 77), 40);
     }
+    MOONS.filter(m => m.parent === p.id).forEach((m, k) => {
+      const mr = Math.max(0.12, kmToRadius(m.radiusKm) * 0.42);
+      addMoon(m, mr, r * m.orbit + (p.rings ? r * 1.4 : 0) + mr, m.period, planetTexture({ type: m.type || 'rocky', palette: m.palette }, 100 + k), Math.max(18, r * 14));
+    });
   });
 
   // Ceintures
@@ -221,19 +237,108 @@ function buildSolar() {
   addBody(lvl, BELTS.asteroid, a1, { focus: 30, labelClass: 'dim small' });
   addBody(lvl, BELTS.kuiper, a2, { focus: 90, labelClass: 'dim small' });
 
+  // Comète de Halley (orbite képlérienne, distances compressées comme les planètes)
+  const deg = THREE.MathUtils.degToRad;
+  const cometPos = (E) => {
+    const { a, e } = COMET;
+    const xo = a * (Math.cos(E) - e), yo = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const r = Math.hypot(xo, yo), nu = Math.atan2(yo, xo);
+    const O = deg(COMET.node), w = deg(COMET.argPeri), i = deg(COMET.incl);
+    const cu = Math.cos(w + nu), su = Math.sin(w + nu);
+    const X = Math.cos(O) * cu - Math.sin(O) * su * Math.cos(i);
+    const Y = Math.sin(O) * cu + Math.cos(O) * su * Math.cos(i);
+    const Z = su * Math.sin(i);
+    return { v: new THREE.Vector3(X, Z, -Y).multiplyScalar(auToUnits(r)), r };
+  };
+  const cOrbit = [];
+  for (let k = 0; k <= 400; k++) cOrbit.push(cometPos((k / 400) * Math.PI * 2).v);
+  const cLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cOrbit), new THREE.LineBasicMaterial({ color: 0x66d0c0, transparent: true, opacity: 0.3 }));
+  g.add(cLine);
+  lvl.orbits.push(cLine);
+  const comet = new THREE.Group();
+  comet.add(sprite(0xbff5ff, 1.6, 1));
+  g.add(comet);
+  const TAIL = 260;
+  const tailGeo = new THREE.BufferGeometry();
+  tailGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(TAIL * 3), 3));
+  const tailCol = new Float32Array(TAIL * 3);
+  const tailSeed = [];
+  for (let k = 0; k < TAIL; k++) {
+    const t = Math.random();
+    tailSeed.push([t, (Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)]);
+    const b = 1 - t;
+    tailCol[k * 3] = 0.6 * b; tailCol[k * 3 + 1] = 0.9 * b; tailCol[k * 3 + 2] = 1 * b;
+  }
+  tailGeo.setAttribute('color', new THREE.Float32BufferAttribute(tailCol, 3));
+  const tail = new THREE.Points(tailGeo, new THREE.PointsMaterial({ size: 0.35, map: DOT, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  tail.frustumCulled = false;
+  g.add(tail);
+  const cHit = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  comet.add(cHit);
+  addBody(lvl, COMET, comet, { focus: 8, labelClass: 'small comet', pick: cHit });
+
+  // Sondes et héliosphère
+  PROBES.forEach(pr => {
+    const pos = sph(pr.lon, pr.lat, auToUnits(pr.au));
+    const o = new THREE.Group();
+    o.position.copy(pos);
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, wireframe: true }));
+    o.add(m, sprite(0x9fe8ff, 3, 0.7));
+    g.add(o);
+    const path = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), pos]),
+      new THREE.LineDashedMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.25, dashSize: 2, gapSize: 2 }));
+    path.computeLineDistances();
+    g.add(path);
+    lvl.orbits.push(path);
+    o.userData.spin = m;
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    o.add(hit);
+    addBody(lvl, pr, o, { focus: 14, labelClass: 'small probe', pick: hit });
+  });
+  const hR = auToUnits(120);
+  const helio = new THREE.Mesh(new THREE.SphereGeometry(hR, 64, 32), new THREE.MeshBasicMaterial({ color: 0x5f8cff, transparent: true, opacity: 0.035, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending }));
+  g.add(helio);
+  const hRing = circle(hR, 0x5f8cff, 0.35, 256, true);
+  g.add(hRing);
+  lvl.orbits.push(hRing);
+  const hLab = new THREE.Object3D(); hLab.position.set(-hR * 0.7071, 0, hR * 0.7071);
+  g.add(hLab);
+  addBody(lvl, HELIOSPHERE, hLab, { focus: 420, labelClass: 'dim small' });
+
+  const updateComet = () => {
+    const M = ((simDays * 86400000 + J2000 - COMET.perihelion) / (COMET.period * 365.25 * 86400000)) * Math.PI * 2;
+    let E = M;
+    for (let k = 0; k < 12; k++) E = E - (E - COMET.e * Math.sin(E) - M) / (1 - COMET.e * Math.cos(E));
+    const { v, r } = cometPos(E);
+    comet.position.copy(v);
+    const dir = v.clone().normalize();
+    const len = Math.min(14, 9 / Math.max(r, 0.6)) * (r < 6 ? 1 : 0.15);
+    const arr = tailGeo.attributes.position.array;
+    tailSeed.forEach(([t, a, b, c], k) => {
+      const spread = 0.15 + t * len * 0.12;
+      arr[k * 3] = v.x + dir.x * t * len + a * spread;
+      arr[k * 3 + 1] = v.y + dir.y * t * len + b * spread;
+      arr[k * 3 + 2] = v.z + dir.z * t * len + c * spread;
+    });
+    tailGeo.attributes.position.needsUpdate = true;
+  };
+
   lvl.update = (dt) => {
     simDays += daysPerSecond * dt;
+    updateComet();
+    moonPivots.forEach(m => {
+      const rate = Math.sign(m.period) * Math.min(Math.abs(daysPerSecond / m.period), 0.35);
+      m.pivot.rotation.y += rate * Math.PI * 2 * dt;
+    });
     planets.forEach(({ p, holder, mesh, dist, spin }) => {
       const L = THREE.MathUtils.degToRad(p.L0 + 360 * simDays / (p.period * 365.25));
       holder.position.set(Math.cos(L) * dist, 0, -Math.sin(L) * dist);
       if (p.id === 'pluto') holder.position.applyAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(17));
       mesh.rotation.y += spin * dt;
     });
-    if (planets.moon) planets.moon.rotation.y = (simDays / 27.32) * Math.PI * 2;
     sunMesh.rotation.y += dt * 0.03;
     astBelt.rotation.y += dt * 0.004 * Math.min(daysPerSecond, 60) / 30;
     kuiper.rotation.y += dt * 0.0006 * Math.min(daysPerSecond, 60) / 30;
-    updateDate();
   };
   return lvl;
 }
@@ -246,6 +351,7 @@ function buildStars() {
   [5, 10, 15, 20, 25, 40].forEach(ly => {
     const c = circle(ly * LY, 0x3a5a8a, ly % 10 === 0 ? 0.45 : 0.25, 160, ly === 40);
     g.add(c);
+    (lvl.orbits ||= []).push(c);
     const o = new THREE.Object3D(); o.position.set(ly * LY * 0.7071, 0, ly * LY * 0.7071);
     g.add(o);
     const el = document.createElement('div');
@@ -553,73 +659,17 @@ function buildUniverse() {
   return lvl;
 }
 
-// ---------- Interface ----------
-const panel = document.getElementById('panel');
-const listPanel = document.getElementById('list');
-const dateEl = document.getElementById('date');
-const timeBar = document.getElementById('time');
-const scaleEl = document.getElementById('scale');
-const tabs = document.getElementById('tabs');
-
-function updateDate() {
-  if (current?.id !== 'solar') return;
-  const d = new Date(J2000 + simDays * 86400000);
-  dateEl.textContent = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-LEVELS.forEach(l => {
-  const b = document.createElement('button');
-  b.textContent = l.label;
-  b.dataset.level = l.id;
-  b.addEventListener('click', () => setLevel(l.id));
-  tabs.appendChild(b);
-});
-
-document.querySelectorAll('#time [data-speed]').forEach(b => b.addEventListener('click', () => {
-  daysPerSecond = Number(b.dataset.speed);
-  document.querySelectorAll('#time [data-speed]').forEach(x => x.classList.toggle('on', x === b));
-}));
-document.getElementById('now').addEventListener('click', () => { simDays = (Date.now() - J2000) / 86400000; });
-
-function showPanel(d) {
-  panel.querySelector('h2').textContent = d.name;
-  panel.querySelector('.sub').textContent = d.subtitle || '';
-  const tbl = panel.querySelector('dl');
-  tbl.innerHTML = '';
-  (d.facts || []).forEach(([k, v]) => {
-    const dt = document.createElement('dt'); dt.textContent = k;
-    const dd = document.createElement('dd'); dd.textContent = v;
-    tbl.append(dt, dd);
-  });
-  panel.querySelector('.desc').textContent = d.description || '';
-  const f = panel.querySelector('.fact');
-  f.hidden = !d.fact;
-  f.querySelector('span').textContent = d.fact || '';
-  panel.scrollTop = 0;
-  panel.classList.add('open');
-  listPanel.classList.remove('open');
-}
-
-document.getElementById('close').addEventListener('click', () => { panel.classList.remove('open'); deselect(); });
-document.getElementById('listBtn').addEventListener('click', () => {
-  if (listPanel.classList.toggle('open')) { panel.classList.remove('open'); renderList(); }
-});
-document.getElementById('listClose').addEventListener('click', () => listPanel.classList.remove('open'));
-document.getElementById('home').addEventListener('click', () => { deselect(); panel.classList.remove('open'); flyTo(homeView(current), current.target.clone()); });
-
-function renderList() {
-  const ul = listPanel.querySelector('ul');
-  ul.innerHTML = '';
-  current.bodies.filter(b => !b.static).forEach(b => {
-    const li = document.createElement('li');
-    const btn = document.createElement('button');
-    btn.innerHTML = `<strong></strong><small></small>`;
-    btn.querySelector('strong').textContent = b.data.name;
-    btn.querySelector('small').textContent = b.data.subtitle || '';
-    btn.addEventListener('click', () => select(b));
-    li.appendChild(btn);
-    ul.appendChild(li);
-  });
+// ---------- Réglages ----------
+const settings = Object.assign({ orbits: true, labels: true, autoRotate: false, quality: 'auto' },
+  JSON.parse(localStorage.getItem('univers-settings') || '{}'));
+function applySettings() {
+  localStorage.setItem('univers-settings', JSON.stringify(settings));
+  Object.values(levels).forEach(l => (l.orbits || []).forEach(o => { o.visible = settings.orbits; }));
+  controls.autoRotate = settings.autoRotate;
+  controls.autoRotateSpeed = 0.35;
+  const pr = settings.quality === 'low' ? 1 : settings.quality === 'high' ? Math.min(window.devicePixelRatio, 3) : Math.min(window.devicePixelRatio, 2);
+  renderer.setPixelRatio(pr);
+  document.body.classList.toggle('no-labels', !settings.labels);
 }
 
 // ---------- Caméra ----------
@@ -631,24 +681,6 @@ function flyTo(pos, target, dur = 1.4, follow = null) {
   fly = { t: 0, dur, fromPos: camera.position.clone(), fromTarget: controls.target.clone(), pos, target, follow };
 }
 
-function select(body) {
-  if (body.static) return;
-  deselect();
-  selected = body;
-  body.el.classList.add('sel');
-  showPanel(body.data);
-  const tgt = worldPos(body.obj);
-  const dir = camera.position.clone().sub(controls.target).normalize();
-  if (dir.y < 0.15) { dir.y = 0.25; dir.normalize(); }
-  const followOffset = dir.multiplyScalar(body.focus * (camera.aspect < 1 ? 1.4 : 1));
-  flyTo(null, null, 1.6, { body, offset: followOffset });
-}
-
-function deselect() {
-  if (selected) selected.el.classList.remove('sel');
-  selected = null;
-}
-
 let lastFollowPos = null;
 
 // En mode portrait le champ horizontal est étroit : on recule la caméra.
@@ -657,39 +689,71 @@ function homeView(lvl) {
   return lvl.camPos.clone().sub(lvl.target).multiplyScalar(f).add(lvl.target);
 }
 
-function setLevel(id) {
+function select(body) {
+  if (!body || body.static) return;
+  if (body.level !== current.id) { goTo(body.level, body.data.id); return; }
+  deselect(true);
+  selected = body;
+  body.el.classList.add('sel');
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir.y < 0.15) { dir.y = 0.25; dir.normalize(); }
+  const followOffset = dir.multiplyScalar(body.focus * (camera.aspect < 1 ? 1.4 : 1));
+  flyTo(null, null, 1.6, { body, offset: followOffset });
+  app.onSelect?.(body);
+}
+
+function deselect(silent = false) {
+  if (selected) selected.el.classList.remove('sel');
+  selected = null;
+  lastFollowPos = null;
+  if (!silent) app.onDeselect?.();
+}
+
+function home() {
+  deselect();
+  flyTo(homeView(current), current.target.clone());
+}
+
+function setLevel(id, then) {
   const lvl = levels[id];
-  if (!lvl || lvl === current) return;
+  if (!lvl) return;
+  if (lvl === current) { then?.(); return; }
   document.getElementById('fade').classList.add('on');
   setTimeout(() => {
     if (current) current.group.visible = false;
     deselect();
-    panel.classList.remove('open');
-    listPanel.classList.remove('open');
     current = lvl;
     lvl.group.visible = true;
     starfield.visible = lvl.stars;
     labelsLayer.querySelectorAll('.label').forEach(el => { el.style.display = 'none'; });
     controls.minDistance = lvl.min;
     controls.maxDistance = lvl.max;
-    const home = homeView(lvl);
-    camera.position.copy(home).sub(lvl.target).multiplyScalar(1.6).add(lvl.target);
+    const h = homeView(lvl);
+    camera.position.copy(h).sub(lvl.target).multiplyScalar(1.6).add(lvl.target);
     controls.target.copy(lvl.target);
-    flyTo(home, lvl.target.clone(), 1.8);
-    const info = LEVELS.find(l => l.id === id);
-    scaleEl.textContent = info.scale;
-    timeBar.hidden = id !== 'solar';
-    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.level === id));
-    tabs.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    flyTo(h, lvl.target.clone(), 1.8);
     document.getElementById('fade').classList.remove('on');
-    updateDate();
+    app.onLevel?.(lvl);
+    then?.();
   }, 250);
+}
+
+function findBody(id) {
+  for (const l of Object.values(levels)) {
+    const b = l.bodies.find(x => !x.static && x.data.id === id);
+    if (b) return b;
+  }
+  return null;
+}
+
+function goTo(levelId, id) {
+  setLevel(levelId, () => { const b = findBody(id); if (b) select(b); });
 }
 
 // ---------- Sélection au toucher ----------
 const raycaster = new THREE.Raycaster();
 let down = null;
-renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; fly = fly?.follow ? fly : null; });
+renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 renderer.domElement.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 400) return;
   const m = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
@@ -697,14 +761,17 @@ renderer.domElement.addEventListener('pointerup', e => {
   const hits = raycaster.intersectObjects(current.pickables, false);
   if (hits.length) select(hits[0].object.userData.body);
 });
-controls.addEventListener('start', () => { if (fly && !fly.follow) fly = null; if (fly?.follow) fly.dur = Math.min(fly.dur, fly.t + 0.01); });
+controls.addEventListener('start', () => {
+  if (fly && !fly.follow) fly = null;
+  else if (fly?.follow) fly.dur = Math.min(fly.dur, fly.t + 0.01);
+  app.onInteract?.();
+});
 
 // ---------- Boucle ----------
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function updateLabels() {
   const w = window.innerWidth, h = window.innerHeight;
-  const camDist = camera.position.distanceTo(controls.target);
   current.bodies.forEach(b => {
     worldPos(b.obj, tmpV);
     const d = tmpV.distanceTo(camera.position);
@@ -715,9 +782,9 @@ function updateLabels() {
     const x = (tmpV.x * 0.5 + 0.5) * w, y = (-tmpV.y * 0.5 + 0.5) * h;
     b.el.style.transform = `translate(-50%, 0) translate(${x.toFixed(1)}px, ${(y + 8).toFixed(1)}px)`;
   });
-  void camDist;
 }
 
+const viewShift = { cur: 0, target: 0 };
 let lastT = performance.now();
 function animate() {
   requestAnimationFrame(animate);
@@ -743,17 +810,25 @@ function animate() {
       fly = null;
     }
   } else if (selected && lastFollowPos) {
-    // suivre l'objet sélectionné s'il se déplace (planètes)
+    // suivre l'objet sélectionné s'il se déplace (planètes, lunes, comète)
     const p = worldPos(selected.obj);
     const delta = p.clone().sub(lastFollowPos);
     camera.position.add(delta);
     controls.target.add(delta);
     lastFollowPos.copy(p);
   }
+  // Décalage de la vue quand la fiche couvre le bas de l'écran (téléphone)
+  const goal = viewShift.target;
+  if (Math.abs(viewShift.cur - goal) > 0.5) {
+    viewShift.cur += (goal - viewShift.cur) * Math.min(1, dt * 6);
+    if (Math.abs(viewShift.cur) < 0.5) camera.clearViewOffset();
+    else camera.setViewOffset(window.innerWidth, window.innerHeight, 0, viewShift.cur, window.innerWidth, window.innerHeight);
+  }
   controls.update();
   starfield.position.copy(camera.position);
   updateLabels();
   renderer.render(scene, camera);
+  app.onFrame?.();
 }
 
 window.addEventListener('resize', () => {
@@ -762,8 +837,24 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// ---------- API pour l'interface ----------
+const app = {
+  levels, settings, applySettings, setLevel, select, deselect, goTo, findBody, home,
+  setPanelShift(on) { viewShift.target = on && window.innerWidth <= 760 ? window.innerHeight * 0.27 : 0; },
+  get current() { return current; },
+  get selected() { return selected; },
+  allBodies: () => Object.values(levels).flatMap(l => l.bodies.filter(b => !b.static)),
+  time: {
+    get speed() { return daysPerSecond; },
+    set speed(v) { daysPerSecond = v; },
+    now() { simDays = (Date.now() - J2000) / 86400000; },
+    date() { return new Date(J2000 + simDays * 86400000); },
+  },
+};
+
 // ---------- Démarrage ----------
 const loading = document.getElementById('loading');
+const bar = loading.querySelector('.bar i');
 const steps = [
   ['Allumage du Soleil et des planètes…', buildSolar],
   ['Placement des étoiles voisines…', buildStars],
@@ -775,11 +866,15 @@ let si = 0;
 function nextStep() {
   if (si < steps.length) {
     loading.querySelector('p').textContent = steps[si][0];
+    bar.style.width = `${(si / steps.length) * 100}%`;
     requestAnimationFrame(() => setTimeout(() => { steps[si][1](); si++; nextStep(); }, 20));
     return;
   }
+  bar.style.width = '100%';
+  applySettings();
+  initUI(app);
   setLevel('solar');
-  setTimeout(() => loading.classList.add('done'), 300);
+  setTimeout(() => loading.classList.add('done'), 350);
   requestAnimationFrame(animate);
 }
 nextStep();

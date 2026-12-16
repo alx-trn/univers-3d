@@ -8,7 +8,9 @@ Mini application web pour explorer en 3D, du plus proche au plus lointain :
 4. **Groupe local** : Andromède, Triangle, Nuages de Magellan et galaxies naines.
 5. **Univers** : amas, Laniakea, grands murs et vides, galaxies primordiales, fond diffus cosmologique, et au-delà.
 
-Chaque objet a une fiche d'informations en français. Toutes les textures sont générées par le code (aucune image externe).
+Chaque objet a une fiche d'informations en français (chiffres clés, description, anecdote, taille comparée à la Terre, poids et âge sur place).
+
+Fonctionnalités : recherche, visite guidée de la Terre au bord de l'Univers, comparateur de tailles (planètes et étoiles), chronologie de l'Univers, quiz, réglages (orbites, étiquettes, qualité), vitesse du temps réglable. Le Système solaire inclut les lunes principales, la comète de Halley, les sondes Voyager 1 et 2, New Horizons et l'héliosphère. Toutes les textures sont générées par le code (aucune image externe).
 
 ## Utilisation hors-ligne sur iPhone
 

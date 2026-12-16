@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Univers 3D</title>
   <meta name="description" content="Explorez en 3D le Système solaire, les étoiles voisines, la Voie lactée, le Groupe local et l'Univers observable.">
-  <meta name="theme-color" content="#02030a">
+  <meta name="theme-color" content="#03040b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,48 +18,63 @@
 <body>
   <canvas id="scene"></canvas>
   <div id="labels"></div>
+  <div class="vignette"></div>
 
-  <header id="top">
-    <nav id="tabs" aria-label="Échelles"></nav>
+  <header id="brand">
+    <div class="eyebrow"><span class="logo"></span>Univers</div>
+    <h1 id="levelTitle">Système solaire</h1>
+    <p id="levelScale"></p>
   </header>
 
-  <div id="tools">
-    <button id="listBtn" title="Liste des objets" aria-label="Liste des objets">☰</button>
-    <button id="home" title="Vue d'ensemble" aria-label="Vue d'ensemble">⌂</button>
+  <div id="actions">
+    <button class="icon" data-open="search" aria-label="Rechercher" title="Rechercher"></button>
+    <button class="icon" data-open="explore" aria-label="Explorer" title="Explorer"></button>
+    <button class="icon" id="homeBtn" aria-label="Vue d'ensemble" title="Vue d'ensemble"></button>
   </div>
 
-  <footer id="bottom">
-    <div id="time" hidden>
-      <span id="date"></span>
-      <button data-speed="0" aria-label="Pause">❚❚</button>
-      <button data-speed="1">1 j/s</button>
-      <button data-speed="30" class="on">1 mois/s</button>
-      <button data-speed="365">1 an/s</button>
-      <button id="now" title="Revenir à aujourd'hui">Auj.</button>
+  <div id="bottom">
+    <div id="timebar" hidden>
+      <button id="tPause" class="icon sm" aria-label="Pause"></button>
+      <div class="tdate"><span id="tDate"></span><small id="tSpeed"></small></div>
+      <input id="tSlider" type="range" min="0" max="6" step="1" value="4" aria-label="Vitesse du temps">
+      <button id="tNow" class="chip">Aujourd'hui</button>
     </div>
-    <p id="scale"></p>
-  </footer>
+    <nav id="dock" aria-label="Échelles"></nav>
+  </div>
 
   <aside id="panel" aria-live="polite">
-    <button id="close" aria-label="Fermer">✕</button>
-    <h2></h2>
-    <p class="sub"></p>
-    <dl></dl>
-    <p class="desc"></p>
-    <p class="fact"><b>Le saviez-vous ?</b> <span></span></p>
+    <div class="grab"></div>
+    <button class="close icon sm" id="panelClose" aria-label="Fermer"></button>
+    <div class="pbody"></div>
   </aside>
 
-  <aside id="list">
-    <button id="listClose" aria-label="Fermer">✕</button>
-    <h2>Objets à explorer</h2>
-    <ul></ul>
-  </aside>
+  <section id="sheet" aria-modal="true" role="dialog">
+    <div class="sheet-card">
+      <div class="grab"></div>
+      <header><h2 id="sheetTitle"></h2><button class="close icon sm" id="sheetClose" aria-label="Fermer"></button></header>
+      <div id="sheetBody"></div>
+    </div>
+  </section>
 
+  <div id="tourbar" hidden>
+    <div class="tprog"><i></i></div>
+    <p id="tourText"></p>
+    <div class="trow">
+      <span id="tourStep"></span>
+      <button class="icon sm" id="tourPrev" aria-label="Précédent"></button>
+      <button class="icon sm" id="tourPlay" aria-label="Pause"></button>
+      <button class="icon sm" id="tourNext" aria-label="Suivant"></button>
+      <button class="chip" id="tourStop">Quitter</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
   <div id="fade"></div>
   <div id="loading">
     <div class="orb"></div>
     <h1>Univers</h1>
     <p>Chargement…</p>
+    <div class="bar"><i></i></div>
   </div>
 
   <script type="module" src="js/main.js"></script>
