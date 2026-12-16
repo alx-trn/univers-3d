@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Univers 3D</title>
+  <meta name="description" content="Explorez en 3D le Système solaire, les étoiles voisines, la Voie lactée, le Groupe local et l'Univers observable.">
+  <meta name="theme-color" content="#02030a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Univers">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="labels"></div>
+
+  <header id="top">
+    <nav id="tabs" aria-label="Échelles"></nav>
+  </header>
+
+  <div id="tools">
+    <button id="listBtn" title="Liste des objets" aria-label="Liste des objets">☰</button>
+    <button id="home" title="Vue d'ensemble" aria-label="Vue d'ensemble">⌂</button>
+  </div>
+
+  <footer id="bottom">
+    <div id="time" hidden>
+      <span id="date"></span>
+      <button data-speed="0" aria-label="Pause">❚❚</button>
+      <button data-speed="1">1 j/s</button>
+      <button data-speed="30" class="on">1 mois/s</button>
+      <button data-speed="365">1 an/s</button>
+      <button id="now" title="Revenir à aujourd'hui">Auj.</button>
+    </div>
+    <p id="scale"></p>
+  </footer>
+
+  <aside id="panel" aria-live="polite">
+    <button id="close" aria-label="Fermer">✕</button>
+    <h2></h2>
+    <p class="sub"></p>
+    <dl></dl>
+    <p class="desc"></p>
+    <p class="fact"><b>Le saviez-vous ?</b> <span></span></p>
+  </aside>
+
+  <aside id="list">
+    <button id="listClose" aria-label="Fermer">✕</button>
+    <h2>Objets à explorer</h2>
+    <ul></ul>
+  </aside>
+
+  <div id="fade"></div>
+  <div id="loading">
+    <div class="orb"></div>
+    <h1>Univers</h1>
+    <p>Chargement…</p>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

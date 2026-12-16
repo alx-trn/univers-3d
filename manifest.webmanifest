@@ -1,0 +1,16 @@
+{
+  "name": "Univers 3D",
+  "short_name": "Univers",
+  "description": "Explorez en 3D le Système solaire, la Voie lactée, les galaxies et l'Univers observable.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#02030a",
+  "theme_color": "#02030a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
